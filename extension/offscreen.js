@@ -14,10 +14,13 @@ import { fmtClock, fmtStamp, fileStamp } from './src/ui/format.js';
 import { readFine } from './src/ui/spectrum.js';
 import { SpectrumSecond, thirdOctaveLevels } from './src/dsp/bands.js';
 import { PanGrid } from './src/dsp/pan.js';
+import { eventCapture, rangeCapture, captureJson } from './src/dsp/waveform.js';
 import { CHANNEL } from './client.js';
 
 const HISTORY_MAX = 3600;
 const LOG_MAX = 1000;
+// Waveform captures kept (as in the web app): the last 50 clipping starts and 5 freezes.
+const WAVE_KEEP = { event: 50, freeze: 5 };
 
 const channel = new BroadcastChannel(CHANNEL);
 const recorder = new SessionRecorder();
@@ -35,6 +38,8 @@ const s = {
   summary: null,
   hum: null, // latest mains hum measurement
   alerts: new AlertMonitor(loadAlertConfig()),
+  waves: new Map(), // waveform captures by key, oldest first
+  wavesDropped: { event: 0, freeze: 0 },
 };
 let testAudio = null;
 const spectrumWanted = new Map(); // view id -> Date.now() until which it wants spectrum data
@@ -52,6 +57,7 @@ const engine = new AudioEngine({
     s.hum = h;
     broadcast({ type: 'hum', hum: h });
   },
+  onWave: onWaveSnap, // turns on the worklet's waveform captures
   onEnded: () => stop('The tab stopped sharing audio (closed or reloaded)'),
 });
 
@@ -101,7 +107,45 @@ function onSecond(row) {
 }
 
 function onEvent(e) {
-  addLog(EventLog.fromEvent(e, fmtClock(new Date(s.startWall + e.t * 1000))));
+  const entry = EventLog.fromEvent(e, fmtClock(new Date(s.startWall + e.t * 1000)));
+  if (e.wave) entry.wave = `w${e.wave}`; // its capture follows (onWaveSnap)
+  addLog(entry);
+}
+
+// ---------------------------------------------------------------------------
+// Waveform captures. Views get each new one as it is made ('wave'); the snapshot only lists
+// them (waveInfo), and a view asks for an older one by key ('get-wave').
+
+const waveInfo = (c) => ({ key: c.key, kind: c.kind, label: c.label });
+
+function addWave(c, by = null) {
+  s.waves.set(c.key, c);
+  const same = [...s.waves.values()].filter((w) => w.kind === c.kind);
+  if (same.length > WAVE_KEEP[c.kind]) {
+    s.waves.delete(same[0].key);
+    s.wavesDropped[c.kind]++;
+  }
+  broadcast({ type: 'wave', capture: c, list: [...s.waves.values()].map(waveInfo), by });
+}
+
+// Clipping started: its capture, WAVE.afterSec after the event.
+function onWaveSnap(snap) {
+  if (!s.running || !snap) return;
+  const clock = fmtClock(new Date(s.startWall + snap.eventT * 1000));
+  addWave(eventCapture(snap, { key: `w${snap.id}`, label: `${clock} Clipping started`, status: snap.status }));
+}
+
+// Freeze (from a view): the last WAVE.ringSec of samples.
+async function freezeWave(by) {
+  if (!s.running) return null;
+  const snap = await engine.freeze();
+  if (!snap || !s.running || !snap.left.length) return null;
+  const clock = fmtClock(new Date(s.startWall + snap.t * 1000));
+  const secs = snap.left.length / snap.sampleRate;
+  const c = rangeCapture(snap, { kind: 'freeze', key: `w${snap.id}`, label: `${clock} Frozen (${secs.toFixed(0)} s)` });
+  addWave(c, by);
+  addLog({ clock, t: snap.t, kind: 'info', title: 'Waveform frozen', detail: `the ${secs.toFixed(0)} s before this`, wave: c.key });
+  return c;
 }
 
 function addLog(entry) {
@@ -159,6 +203,8 @@ function clearSession() {
     summary: null,
     hum: null,
     alerts: new AlertMonitor(loadAlertConfig()),
+    waves: new Map(),
+    wavesDropped: { event: 0, freeze: 0 },
   });
   recorder.clear();
   spectrumSecond.reset();
@@ -235,7 +281,7 @@ function exportBase() {
 channel.onmessage = async (e) => {
   const m = e.data;
   if (m.type === 'hello') {
-    broadcast({ type: 'snapshot', session: session(), history: s.history, log: s.log, lastFrame: s.lastFrame, lastRow: s.lastRow, alerts: s.alerts.active, hum: s.hum });
+    broadcast({ type: 'snapshot', session: session(), history: s.history, log: s.log, lastFrame: s.lastFrame, lastRow: s.lastRow, alerts: s.alerts.active, hum: s.hum, waves: [...s.waves.values()].map(waveInfo) });
   } else if (m.type === 'stop') {
     stop();
   } else if (m.type === 'reset' && s.running && m.what === 'all') {
@@ -249,6 +295,11 @@ channel.onmessage = async (e) => {
     spectrumWanted.set(m.view || 'view', Date.now() + SPECTRUM_KEEP_MS);
   } else if (m.type === 'no-spectrum') {
     spectrumWanted.delete(m.view || 'view');
+  } else if (m.type === 'freeze') {
+    const c = await freezeWave(m.view || null);
+    broadcast({ type: 'reply', id: m.id, key: c ? c.key : null });
+  } else if (m.type === 'get-wave') {
+    broadcast({ type: 'reply', id: m.id, capture: s.waves.get(m.key) || null });
   } else if (m.type === 'get-csv') {
     // After the rows still being finished (their pan maps are compressed asynchronously).
     recorder.later.then(() => broadcast({ type: 'reply', id: m.id, name: `${exportBase()}.csv`, text: recorder.csv() }));
@@ -260,7 +311,13 @@ channel.onmessage = async (e) => {
       source: { type: 'youtube-tab', title: s.tab && s.tab.title, url: s.tab && s.tab.url, startedAt: new Date(s.startWall).toISOString() },
       alertConfig: s.alerts.config,
     };
-    broadcast({ type: 'reply', id: m.id, name: `${exportBase()}.json`, text: summaryJson(summary, s.log, meta) });
+    const dropped = s.wavesDropped.event + s.wavesDropped.freeze;
+    const tail = {
+      waveforms: [...s.waves.values()].map(captureJson),
+      waveformsNote: `Up to ${WAVE_KEEP.event} captures of clipping starts (the last ones) and ${WAVE_KEEP.freeze} freezes; log entries link to them by "wave" = key.`
+        + (dropped ? ` ${dropped} older captures were dropped.` : ''),
+    };
+    broadcast({ type: 'reply', id: m.id, name: `${exportBase()}.json`, text: summaryJson(summary, s.log, meta, tail) });
   }
 };
 

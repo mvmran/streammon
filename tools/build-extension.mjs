@@ -29,6 +29,7 @@ const SHARED = [
   'src/ui/spectrum.js',
   'src/ui/pan-map.js',
   'src/ui/stereo-view.js',
+  'src/ui/waveform-view.js',
   'css/app.css',
 ];
 

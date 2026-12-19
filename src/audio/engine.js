@@ -38,7 +38,7 @@ export class AudioEngine {
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers', // a mono source is copied to both channels
-      // Waveform captures only when the page shows them (not the extension, yet).
+      // Waveform captures only when the page shows them (web app, extension offscreen document).
       processorOptions: { humOptions: this.humOptions, captures: !!this.handlers.onWave },
     });
     this.node.port.onmessage = (e) => this.onMessage(e.data);

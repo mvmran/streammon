@@ -975,9 +975,10 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   if (state.mode === 'file' && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
 });
-document.querySelectorAll('.seg button').forEach((b) =>
+// The history length buttons (the waveform's zoom buttons are also in a .seg group).
+document.querySelectorAll('.seg button[data-range]').forEach((b) =>
   b.addEventListener('click', () => {
-    document.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.seg button[data-range]').forEach((x) => x.classList.toggle('on', x === b));
     state.historyRange = Number(b.dataset.range);
     redrawCharts();
   }),

@@ -118,7 +118,7 @@ click **Add to Chrome**, then pin the **Stream Audio Monitor** button to the too
 3. The toolbar button shows **OK** (green), **LIM** (amber) or **CLIP** (red) even when the
    panel is closed. Alerts also appear as Chrome notifications.
 4. The side panel shows the main meters, the last 5 minutes and the event log.
-   **Open dashboard** opens the full view (history, peaks, spectrum, detectors) in a tab.
+   **Open dashboard** opens the full view (history, peaks, spectrum, waveform, detectors) in a tab.
    **Alert settings** sets the thresholds; they are shared with the panel.
 5. **Stop** in the panel or dashboard ends monitoring. **CSV** / **JSON** export the
    session (also after stopping).
@@ -185,7 +185,7 @@ The text under the status says how it was detected:
   for readings. The darker bars are the octave-balance frequencies.
 - **Peak per second**: a flat line of peaks at one level is the visual signature of
   clipping or limiting.
-- **Waveform** (web app): the audio sample by sample, as in an audio editor, with the
+- **Waveform** (web app and the extension's dashboard): the audio sample by sample, as in an audio editor, with the
   clipped peaks in red: tops cut flat (while the status reads CLIPPING, where many peaks
   are cut at the same level) and samples at 0 dBFS. Rounded peaks, including limited
   ones, are not marked. Each time clipping starts, half a second around the busiest

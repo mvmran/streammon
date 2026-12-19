@@ -4,6 +4,23 @@ The Chrome extension's versions. The web app (https://mvmran.github.io/streammon
 always the latest code, so it gets each change as soon as it is made. Release notes for
 every version, with the extension zip: https://github.com/mvmran/streammon/releases
 
+## 1.1.7 (2026-12-20)
+
+### New
+- **Waveform in the dashboard:** the audio itself, sample by sample, with clipped peaks
+  marked in red (tops cut flat while the status reads CLIPPING, tops held at the clip
+  ceiling, and samples at 0 dBFS; rounded and limited peaks are not marked). Each time
+  clipping starts, half a second around the worst of it is captured (the last 50); the
+  log entry's **Waveform** button opens it. **Freeze** keeps the last 5 seconds (the last
+  5 freezes), **Clear** empties the display without deleting anything, and the Clipped
+  buttons step from one clipped peak to the next. Zoom with Ctrl + wheel or a
+  double-click, drag to pan.
+- **JSON export** includes the waveform captures, linked from their log entries.
+
+### Fixed
+- Exporting from the side panel and the dashboard at the same moment could hand each
+  page the other's file.
+
 ## 1.1.6 (2026-10-31)
 
 ### New

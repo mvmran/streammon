@@ -34,6 +34,7 @@ WHAT IT MEASURES
 • Stereo by band, a pan map and a correlation history, to spot phase and balance problems (in the full dashboard)
 • Mains hum detection (50 or 60 Hz): present / not detected / masked by music, level, harmonics, buzz in the pauses, and how loud it would be if the speech were turned up (in the full dashboard; hum alerts show everywhere)
 • Spectrum (with the octave balance readings on its average line), spectrogram with an adjustable floor, and octave balance, with hover readings (in the full dashboard)
+• Waveform: each time clipping starts, the moment is captured sample by sample with the clipped peaks marked in red, and Freeze keeps the last 5 seconds (in the full dashboard; captures are included in the JSON export)
 
 ALERTS AND RECORDS
 • Banner and Chrome notification alerts for clipping, true peak above -1 dBTP, sustained loudness above -10 LUFS, integrated loudness far from -14 LUFS, mains hum, hum in pauses (the buzz people hear when it goes quiet), a dead channel (one side silent), and stereo phase or balance problems (all adjustable; optional beep, off by default)

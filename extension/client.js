@@ -4,11 +4,12 @@
 
 export const CHANNEL = 'streammon';
 
-// handlers: { snapshot, session, frame, row, log, alerts, spectrum } -> fn(message)
+// handlers: { snapshot, session, frame, row, log, alerts, spectrum, hum, wave } -> fn(message)
 export function connectHub(handlers) {
   const ch = new BroadcastChannel(CHANNEL);
   const pending = new Map();
-  let nextId = 1;
+  // Replies go to every view: start at a random id so two views' requests don't collide.
+  let nextId = Math.floor(Math.random() * 2 ** 30);
   ch.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'reply') {
@@ -23,11 +24,11 @@ export function connectHub(handlers) {
   return {
     send: (msg) => ch.postMessage(msg),
     hello: () => ch.postMessage({ type: 'hello' }),
-    request: (type) =>
+    request: (type, extra = {}) =>
       new Promise((resolve, reject) => {
         const id = nextId++;
         pending.set(id, resolve);
-        ch.postMessage({ type, id });
+        ch.postMessage({ ...extra, type, id });
         setTimeout(() => {
           if (pending.delete(id)) reject(new Error('The monitor is not running. Click the toolbar button on a YouTube tab first.'));
         }, 3000);

@@ -116,6 +116,20 @@ async function main() {
     check(sizes.every(([px, css, set]) => set <= 481 && css <= set + 1 && px <= Math.ceil(set * dpr) + 1), `spectrum canvases keep their size at ${dpr}x scaling (${JSON.stringify(sizes)})`);
     await dash.screenshot({ path: join(OUT, 'extension-dashboard.png'), fullPage: true });
 
+    check((await panel.locator('#log-body .wave-link').count()) === 0, 'side panel log has no Waveform buttons (no waveform panel there)');
+    await dash.locator('#log-body .wave-link').last().click(); // the snapshot's first clipping start: fetched by key
+    await dash.waitForFunction(() => /Clipping started · 500 ms/.test(document.getElementById('wave-title').textContent), null, { timeout: 5000 });
+    check(true, `dashboard log's Waveform button shows that clipping start (${await dash.textContent('#wave-title')})`);
+    await dash.click('#wave-freeze');
+    await dash.waitForFunction(() => /Frozen \(\d+ s\)/.test(document.getElementById('wave-title').textContent), null, { timeout: 5000 });
+    const frozen = await dash.textContent('#wave-title');
+    const clippedPeaks = Number((frozen.match(/(\d+) clipped peak/) || [])[1]);
+    check(clippedPeaks >= 5 && /Waveform frozen/.test(await dash.textContent('#log-body')), `dashboard Freeze shows the last 5 s with clipped peaks marked, and logs it (${frozen})`);
+    await dash.click('#wave-next');
+    check(/Showing 25 ms/.test(await dash.textContent('#wave-view')), `Clipped ▶ steps to a clipped peak (${await dash.textContent('#wave-view')})`);
+    check(await dash.evaluate(() => document.querySelector('.seg button[data-range="300"]').classList.contains('on')), 'waveform buttons leave the history length alone');
+    await dash.locator('section.wave').screenshot({ path: join(OUT, 'extension-waveform.png') });
+
     await panel.click('#tp-tile');
     await dash.waitForFunction(() => /True peak max reset/.test(document.getElementById('log-body').textContent), null, { timeout: 5000 });
     check(true, 'reset clicked in the side panel reaches the session (shown in the dashboard log)');
@@ -132,6 +146,9 @@ async function main() {
     const [dj] = await Promise.all([panel.waitForEvent('download'), panel.click('#export-json')]);
     const json = JSON.parse(await readFile(await dj.path(), 'utf8'));
     check(json.summary && json.summary.overallStatus === 'CLIPPING', `JSON summary overall status ${json.summary && json.summary.overallStatus}`);
+    const keys = new Set((json.waveforms || []).map((w) => w.key));
+    const linked = json.events.filter((e) => e.wave);
+    check(keys.size >= 2 && linked.length >= 2 && linked.every((e) => keys.has(e.wave)), `JSON export carries the waveform captures, linked from the log (${keys.size} captures)`);
     await panel.click('#reset');
     await dash.waitForFunction(() => /Reset/.test(document.getElementById('log-body').textContent), null, { timeout: 5000 });
     // The test audio keeps clipping, so the new session may already log its own "Clipping
